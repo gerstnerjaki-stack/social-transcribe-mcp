@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import subprocess
 import threading
 import time
@@ -37,8 +38,10 @@ HOME.mkdir(parents=True, exist_ok=True)
 
 
 def _ffmpeg() -> str:
-    """ffmpeg from FFMPEG_BINARY, the PATH, or the copy bundled with imageio-ffmpeg (used by the .exe)."""
-    if p := os.environ.get("FFMPEG_BINARY") or shutil.which("ffmpeg"):
+    """ffmpeg from FFMPEG_BINARY, else the PATH, else imageio-ffmpeg's copy. The .exe always uses its bundled copy."""
+    if p := os.environ.get("FFMPEG_BINARY"):
+        return p
+    if not getattr(sys, "frozen", False) and (p := shutil.which("ffmpeg")):
         return p
     try:
         import imageio_ffmpeg
