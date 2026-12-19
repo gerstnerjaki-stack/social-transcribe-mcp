@@ -1,0 +1,4 @@
+mcp>=2.3
+yt-dlp>=2026.12.12
+faster-whisper>=1.1
+numpy

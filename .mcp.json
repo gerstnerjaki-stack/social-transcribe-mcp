@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "social-transcribe": {
+      "command": "python3",
+      "args": ["server.py"],
+      "env": { "WHISPER_MODEL": "small" }
+    }
+  }
+}
