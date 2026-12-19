@@ -28,7 +28,7 @@ jobs:
           --add-data "web.html;."
           --collect-all faster_whisper --collect-all ctranslate2 --collect-all onnxruntime
           --collect-all imageio_ffmpeg --collect-all webview --collect-all av
-          --collect-submodules yt_dlp --collect-submodules mcp
+          --collect-submodules yt_dlp
           app.py
 
       - name: Self-test the exe (ffmpeg, Whisper, web page)
