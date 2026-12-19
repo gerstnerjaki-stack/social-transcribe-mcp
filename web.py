@@ -23,7 +23,8 @@ import yt_dlp
 import server as core
 
 PORT = int(os.environ.get("TRANSCRIBE_PORT", "8765"))
-PAGE = Path(__file__).with_name("web.html")
+APP = None  # set by app.py: an object with status(), login() and logout()
+PAGE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "web.html"
 
 
 def _public(rec: dict) -> dict:
@@ -85,6 +86,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if u.path == "/":
                 return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/api/info":
+                return self._json({"app": APP is not None, **(APP.status() if APP else {})})
             if u.path.startswith("/api/job/"):
                 job = core.JOBS.get(u.path.rsplit("/", 1)[1])
                 if not job:
@@ -131,6 +134,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"status": "done", "record": _public(rec)})
                 job = core._start_job(url, body.get("language") or None)
                 return self._json({"status": "running", "job_id": job["id"]})
+            if self.path in ("/api/login", "/api/logout") and APP:
+                (APP.login if self.path == "/api/login" else APP.logout)()
+                return self._json({"app": True, **APP.status()})
             if self.path == "/api/comments":
                 return self._json(_comments(body.get("url", "")))
             self._json({"error": "Not found"}, 404)
@@ -138,9 +144,16 @@ class Handler(BaseHTTPRequestHandler):
             self._err(e)
 
 
+def make_server(port: int = PORT) -> ThreadingHTTPServer:
+    try:
+        return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    except OSError:  # port taken: let the system pick one
+        return ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+
+
 def main():
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-    url = f"http://127.0.0.1:{PORT}/"
+    srv = make_server()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"Transcriber running at {url}  (close this window to stop it)")
     if "--no-browser" not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()

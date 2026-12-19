@@ -34,6 +34,17 @@ from mcp.server.mcpserver.exceptions import ToolError as _SDKToolError
 
 HOME = Path(os.environ.get("TRANSCRIBE_HOME", Path.home() / ".transcribe-mcp")).expanduser()
 HOME.mkdir(parents=True, exist_ok=True)
+
+
+def _ffmpeg() -> str:
+    """ffmpeg from FFMPEG_BINARY, the PATH, or the copy bundled with imageio-ffmpeg (used by the .exe)."""
+    if p := os.environ.get("FFMPEG_BINARY") or shutil.which("ffmpeg"):
+        return p
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
 SYNC_WAIT = 45  # seconds before a long job is handed back as a job_id, like Transcript Magic
 
 mcp = MCPServer(
@@ -56,7 +67,7 @@ class ToolError(_SDKToolError):
 
 
 def _ydl_opts(**extra) -> dict:
-    o = {"quiet": True, "no_warnings": True, "noprogress": True}
+    o = {"quiet": True, "no_warnings": True, "noprogress": True, "ffmpeg_location": _ffmpeg()}
     if c := os.environ.get("TRANSCRIBE_COOKIES"):
         o["cookiefile"] = os.path.expanduser(c)
     if b := os.environ.get("TRANSCRIBE_COOKIES_BROWSER"):
@@ -215,7 +226,7 @@ def _process(url: str, language: str | None, job: dict | None = None) -> dict:
     if segs is None:
         step("transcribing speech")
         raw = d / "audio.f32"
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000",
+        subprocess.run([_ffmpeg(), "-loglevel", "error", "-y", "-i", str(video), "-vn", "-ac", "1", "-ar", "16000",
                         "-f", "f32le", str(raw)], check=True)
         audio = np.fromfile(raw, dtype=np.float32)
         raw.unlink(missing_ok=True)
@@ -230,7 +241,7 @@ def _process(url: str, language: str | None, job: dict | None = None) -> dict:
     fdir = d / "frames"
     if not any(fdir.glob("*.jpg")):
         fdir.mkdir(exist_ok=True)
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(video), "-vf", "fps=1/2,scale=540:-2",
+        subprocess.run([_ffmpeg(), "-loglevel", "error", "-y", "-i", str(video), "-vf", "fps=1/2,scale=540:-2",
                         str(fdir / "f_%03d.jpg")], check=False)
 
     rec = {

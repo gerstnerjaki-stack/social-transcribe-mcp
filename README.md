@@ -10,7 +10,26 @@ Transcript Magic's repository holds no code, only a pointer to their hosted serv
 from the documented tool list, using [yt-dlp](https://github.com/yt-dlp/yt-dlp) to fetch videos and
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) to turn speech into text.
 
-## Browser version (easiest)
+## Windows app (easiest)
+
+Download **ReelTranscriber.exe** from the
+[latest release](https://github.com/gerstnerjaki-stack/social-transcribe-mcp/releases/tag/app-latest) and
+double-click it. Nothing else to install: Python, ffmpeg and the speech-to-text engine are inside.
+
+1. Click **Log in to Instagram** at the top. Instagram opens in a small window of the app; log in there once.
+   The window closes by itself, and the app keeps that login (renewed each time you start it).
+   **Your browser can stay open**: the app has its own login and never reads Opera's cookies.
+2. Paste a reel link and press **Transcribe**: transcript, frames and comments, as in the browser version.
+
+Everything is kept in `%LOCALAPPDATA%\ReelTranscriber` (transcripts, the Instagram login, `app.log`).
+**Log out** in the app deletes the saved login. The first transcription downloads the speech model (about 480 MB).
+
+Windows may warn "Windows protected your PC" because the app isn't signed: click **More info → Run anyway**.
+
+The exe is built by GitHub Actions on a Windows machine (`.github/workflows/build-windows.yml`) each time
+`main` changes; the build runs `ReelTranscriber.exe --selftest` (ffmpeg, Whisper, web page) before publishing.
+
+## Browser version
 
 **Windows:** double-click `start.bat`. The first time, it installs Python, ffmpeg and the transcription tools
 (if it installs Python or ffmpeg, it asks you to double-click it once more), then opens
