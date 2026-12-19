@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reel transcriber</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#f7f7f8,#1d1f22);--ink:light-dark(#0c0d0e,#eceef0);--mute:light-dark(#5b5f66,#9aa0a8);--line:light-dark(#c9ccd1,#2f3237);--acc:#ff4f00;--auth:light-dark(#fff1e9,#3a2418)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:20px 20px 48px}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0 0 4px;letter-spacing:-.02em}
+h2{font-size:19px;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 18px}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input,select{font:16px Geist,system-ui,sans-serif;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px}
+input{flex:1 1 320px}
+button{font:500 16px Geist,system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--acc);border-color:var(--acc);color:#fff;min-height:48px;padding:0 22px}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#status{min-height:28px;margin:12px 0;color:var(--mute)}
+#status.err{color:#d3261d;font-weight:500}
+.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;display:none}.bar.on{display:block}
+.bar i{display:block;height:100%;width:30%;background:var(--acc);animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+#out{display:none;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-top:8px}
+#out.on{display:grid}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.meta{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--mute);font-size:14px;margin-bottom:10px}
+.meta b{color:var(--ink);font-weight:500}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#tx{max-height:60vh;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
+#tx p{margin:0 0 6px}#tx time{color:var(--acc);font-variant-numeric:tabular-nums;margin-right:8px;font-size:14px}
+#cap{white-space:pre-wrap;color:var(--mute);font-size:14px;max-height:8.5em;overflow:auto;margin:0 0 8px}
+#frames{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;max-height:60vh;overflow:auto}
+#frames button{padding:0;border:0;background:none;min-height:0;position:relative}
+#frames img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:6px;display:block}
+#frames span{position:absolute;left:4px;bottom:4px;background:#000a;color:#fff;font-size:12px;padding:1px 5px;border-radius:4px}
+#cm{grid-column:1/-1}
+#cmlist{list-style:none;margin:0;padding:0}
+#cmlist li{padding:8px 10px;border-bottom:1px solid var(--line)}
+#cmlist li.reply{margin-left:24px}
+#cmlist li.author{background:var(--auth);border-radius:8px}
+#cmlist .who{font-weight:500}#cmlist .tag{background:var(--acc);color:#fff;font-size:12px;padding:1px 6px;border-radius:4px;margin-right:6px}
+#saved{margin-top:28px}
+#savedlist{list-style:none;margin:0;padding:0}
+#savedlist button{width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:10px 4px;min-height:44px}
+#savedlist small{color:var(--mute);display:block}
+dialog{border:0;padding:0;background:transparent;max-width:min(92vw,560px)}
+dialog img{width:100%;border-radius:10px;display:block}
+dialog::backdrop{background:#000c}
+@media(max-width:800px){#out.on{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.bar i{animation:none;width:100%}}
+</style>
+</head>
+<body>
+<main>
+<h1>Reel transcriber</h1>
+<p class="sub">Paste an Instagram, TikTok, YouTube, Facebook or X link. You get what's said, frames from the video and the comments. Everything stays on this computer.</p>
+<form id="f">
+  <input id="url" type="text" inputmode="url" placeholder="https://www.instagram.com/reel/…" aria-label="Video link" autocomplete="off">
+  <select id="lang" aria-label="Language"><option value="">Auto language</option><option value="en">English</option><option value="de">German</option><option value="es">Spanish</option><option value="fr">French</option><option value="it">Italian</option></select>
+  <button class="go" id="go">Transcribe</button>
+</form>
+<div class="bar" id="bar"><i></i></div>
+<div id="status" role="status"></div>
+
+<section id="out">
+  <div class="panel">
+    <h2 id="title">Transcript</h2>
+    <div class="meta" id="meta"></div>
+    <pre id="cap"></pre>
+    <div class="tools">
+      <button id="copyts">Copy with times</button><button id="copytx">Copy text</button><button id="srt">Copy SRT</button>
+      <button id="loadcm">Load comments</button><a id="open" href="#" target="_blank" rel="noopener"><button tabindex="-1">Open post</button></a>
+    </div>
+    <div id="tx"></div>
+  </div>
+  <div class="panel"><h2>Frames <small id="fcount" style="color:var(--mute);font-weight:400"></small></h2><div id="frames"></div></div>
+  <div class="panel" id="cm" hidden>
+    <div class="tools" style="margin-top:0"><h2 style="margin:0;flex:1">Comments</h2>
+      <label><input type="checkbox" id="onlyauth" style="min-height:auto;width:18px;height:18px;vertical-align:middle"> Only the creator's replies and the questions they answered</label></div>
+    <ul id="cmlist"></ul>
+  </div>
+</section>
+
+<section id="saved">
+  <div class="tools"><h2 style="margin:0;flex:1">Saved transcripts</h2><input id="q" placeholder="Search words, creator, link" style="flex:0 1 300px;min-height:44px" aria-label="Search saved transcripts"></div>
+  <ul id="savedlist"></ul>
+</section>
+</main>
+<dialog id="dlg"><img id="big" alt="Video frame"></dialog>
+<script>
+{
+const $=id=>document.getElementById(id);
+let cur=null,comments=null;
+const ts=s=>{s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=String(s%60).padStart(2,"0");return h?`${h}:${String(m).padStart(2,"0")}:${x}`:`${m}:${x}`};
+const srtT=s=>{const ms=Math.round(s*1000),h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),x=Math.floor(ms%60000/1000);return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")},${String(ms%1000).padStart(3,"0")}`};
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!=null));return e};
+function status(t,err){$("status").textContent=t;$("status").className=err?"err":""}
+async function api(path,body){const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});const j=await r.json();if(!r.ok||j.error)throw Object.assign(new Error(j.error||"Request failed"),j);return j}
+
+function show(rec){
+  cur=rec;comments=null;$("cm").hidden=true;$("out").classList.add("on");
+  $("title").textContent=rec.title||"Transcript";
+  const m=$("meta");m.replaceChildren();
+  for(const[k,v]of[["Creator",rec.creator],["Platform",rec.platform],["Date",rec.date&&rec.date.replace(/(\d{4})(\d\d)(\d\d)/,"$3.$2.$1")],["Views",rec.views?.toLocaleString()],["Length",rec.duration&&ts(rec.duration)],["Source",rec.transcript_source]])
+    if(v)m.append(el("span",{},k+": ",el("b",{textContent:v})));
+  $("cap").textContent=rec.caption||"";$("cap").hidden=!rec.caption;
+  $("open").href=/^https:\/\//.test(rec.webpage_url||"")?rec.webpage_url:"#";
+  const tx=$("tx");tx.replaceChildren();
+  if(!rec.segments.length)tx.append(el("p",{textContent:"No speech found. It may be music only: read the on-screen text in the frames."}));
+  for(const s of rec.segments)tx.append(el("p",{},el("time",{textContent:ts(s.start)}),s.text));
+  const fr=$("frames");fr.replaceChildren();$("fcount").textContent=rec.frames.length?`${rec.frames.length}, one every 2 s`:"";
+  rec.frames.forEach((src,i)=>{const b=el("button",{title:"Enlarge"},el("img",{src,alt:`Frame at ${ts(i*2)}`,loading:"lazy"}),el("span",{textContent:ts(i*2)}));b.onclick=()=>{$("big").src=src;$("dlg").showModal()};fr.append(b)});
+  status("Done.");loadSaved();
+}
+
+async function poll(id){
+  for(;;){const j=await api("/api/job/"+id);
+    if(j.status==="done")return j.record;
+    if(j.status==="failed")throw Object.assign(new Error(j.error),j);
+    status(`Working: ${j.progress}…`);await new Promise(r=>setTimeout(r,1500))}
+}
+
+$("f").onsubmit=async e=>{e.preventDefault();const url=$("url").value.trim();if(!url)return status("Paste a link first.",true);
+  $("go").disabled=true;$("bar").classList.add("on");status("Starting…");
+  try{const j=await api("/api/transcribe",{url,language:$("lang").value});show(j.status==="done"?j.record:await poll(j.job_id))}
+  catch(err){status(err.message+(err.retry?" You can try again.":""),true)}
+  finally{$("go").disabled=false;$("bar").classList.remove("on")}};
+
+const copy=async(t,b)=>{try{await navigator.clipboard.writeText(t);const o=b.textContent;b.textContent="Copied";setTimeout(()=>b.textContent=o,1200)}catch{status("Copy was blocked by the browser.",true)}};
+$("copyts").onclick=e=>cur&&copy(cur.segments.map(s=>`[${ts(s.start)}] ${s.text}`).join("\n"),e.currentTarget);
+$("copytx").onclick=e=>cur&&copy(cur.segments.map(s=>s.text).join(" "),e.currentTarget);
+$("srt").onclick=e=>cur&&copy(cur.segments.map((s,i,a)=>`${i+1}\n${srtT(s.start)} --> ${srtT(a[i+1]?.start??(cur.duration||s.start+3))}\n${s.text}\n`).join("\n"),e.currentTarget);
+
+function drawComments(){
+  const only=$("onlyauth").checked,list=$("cmlist");list.replaceChildren();
+  let cs=comments.comments;
+  if(only)cs=cs.filter((c,i)=>c.is_author||cs.slice(i+1).some(n=>n.is_author&&n.is_reply)&&!c.is_reply);
+  if(!cs.length)list.append(el("li",{textContent:comments.comments.length?"No replies from the creator.":"No comments came back. The post may have none, or Instagram hides them without a login."}));
+  for(const c of cs)list.append(el("li",{className:(c.is_reply?"reply ":"")+(c.is_author?"author":"")},
+    c.is_author?el("span",{className:"tag",textContent:"CREATOR"}):null,el("span",{className:"who",textContent:c.author||"?"}),": ",c.text));
+}
+$("loadcm").onclick=async()=>{if(!cur)return;$("loadcm").disabled=true;status("Loading comments…");
+  try{comments=await api("/api/comments",{url:cur.webpage_url});$("cm").hidden=false;drawComments();status(`${comments.comments.length} comments.`)}
+  catch(err){status(err.message,true)}finally{$("loadcm").disabled=false}};
+$("onlyauth").onchange=()=>comments&&drawComments();
+
+let qt;async function loadSaved(){try{const rows=await api("/api/saved?q="+encodeURIComponent($("q").value));const l=$("savedlist");l.replaceChildren();
+  if(!rows.length)l.append(el("li",{textContent:"Nothing saved yet.",style:"color:var(--mute)"}));
+  for(const r of rows){const b=el("button",{},r.title||r.id,el("small",{textContent:[r.creator,r.platform,new Date(r.saved_at*1000).toLocaleString()].filter(Boolean).join(" · ")}));
+    b.onclick=async()=>{try{show(await api("/api/saved/"+encodeURIComponent(r.id)));scrollTo({top:0,behavior:"smooth"})}catch(err){status(err.message,true)}};l.append(el("li",{},b))}}catch{}}
+$("q").oninput=()=>{clearTimeout(qt);qt=setTimeout(loadSaved,250)};
+$("dlg").onclick=()=>$("dlg").close();
+$("url").addEventListener("paste",()=>setTimeout(()=>$("go").focus(),0));
+loadSaved();
+}
+</script>
+</body>
+</html>

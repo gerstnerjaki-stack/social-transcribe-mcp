@@ -10,7 +10,26 @@ Transcript Magic's repository holds no code, only a pointer to their hosted serv
 from the documented tool list, using [yt-dlp](https://github.com/yt-dlp/yt-dlp) to fetch videos and
 [faster-whisper](https://github.com/SYSTRAN/faster-whisper) to turn speech into text.
 
-## Tools
+## Browser version (easiest)
+
+**Windows:** double-click `start.bat`. The first time, it installs Python, ffmpeg and the transcription tools
+(if it installs Python or ffmpeg, it asks you to double-click it once more), then opens
+**http://127.0.0.1:8765** in your browser. Paste a reel link and press **Transcribe**. You get:
+
+- the transcript with timestamps, and buttons to copy it with times, as plain text or as SRT subtitles
+- frames from the video, one every 2 seconds; click one to enlarge it
+- **Load comments**: the caption and comments, with the creator's replies highlighted, and a switch to show only
+  the creator's answers and the questions they answered
+- **Saved transcripts**: everything you've transcribed, searchable
+
+If Opera GX is installed, `start.bat` uses its Instagram login automatically. **Close Opera GX before you start
+it**, or Windows may keep the login locked. Keep the black window open while you use the page; close it to stop.
+
+macOS / Linux: run `./start.sh`.
+
+The page only runs on your computer (127.0.0.1) and refuses requests from other websites.
+
+## Tools (for Claude)
 
 | Tool | What it does | From Transcript Magic? |
 |---|---|---|
