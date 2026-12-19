@@ -82,6 +82,10 @@ def _ydl_opts(**extra) -> dict:
 
 def _classify(e: Exception) -> ToolError:
     m = str(e)
+    if "403" in m:
+        return ToolError("forbidden",
+                         "Instagram refused the video file (403). Click Log in again in the app, then retry. "
+                         "If it keeps happening, the post may be private or region-locked.", True)
     if "429" in m or "too many requests" in m.lower():
         return ToolError("rate_limited",
                          "The site is rate-limiting this computer. Wait a while, or add login cookies "
@@ -97,14 +101,29 @@ def _classify(e: Exception) -> ToolError:
     return ToolError("download_failed", f"Couldn't fetch the video: {m.splitlines()[-1][:300]}", True)
 
 
+_SITES = r"(?:www\.|m\.)?(?:instagram\.com|instagr\.am|tiktok\.com|vm\.tiktok\.com|youtube\.com|youtu\.be|facebook\.com|fb\.watch|x\.com|twitter\.com|linkedin\.com|rumble\.com|twitch\.tv|kick\.com)"
+
+
 def _clean_url(text: str) -> str:
-    """Accept a bare link or pasted share text; drop tracking parameters."""
-    m = re.search(r"https?://\S+", text.strip())
+    """Accept a link, a link without https://, short or share links, or pasted share text."""
+    text = text.strip()
+    m = re.search(r"https?://\S+", text) or re.search(_SITES + r"/\S+", text)
     if not m:
         if Path(text).expanduser().exists():
             return str(Path(text).expanduser())
         raise ToolError("no_link", "No link found in the text you passed.", False)
     url = m.group(0).rstrip(").,]>\"'")
+    if not url.startswith("http"):
+        url = "https://" + url
+    url = re.sub(r"^https?://(?:www\.)?instagr\.am/", "https://www.instagram.com/", url)
+    if re.search(r"instagram\.com/share/", url):  # share links redirect to the real /reel/ link
+        try:
+            with yt_dlp.YoutubeDL(_ydl_opts()) as ydl:
+                final = ydl.urlopen(url).url
+            if re.search(r"instagram\.com/(?:reel|reels|p|tv)/[\w-]+", final):
+                url = final
+        except Exception:
+            pass
     if "instagram.com" in url or "tiktok.com" in url:
         url = url.split("?")[0]
     return url
@@ -194,30 +213,33 @@ def _process(url: str, language: str | None, job: dict | None = None) -> dict:
         if not video.exists():
             shutil.copy(url, video)
     else:
-        step("reading the post")
-        try:
-            with yt_dlp.YoutubeDL(_ydl_opts()) as ydl:
-                info = ydl.extract_info(url, download=False)
-                if info.get("_type") == "playlist" and info.get("entries"):
-                    info = next(e for e in info["entries"] if e)
-                vid = f"{info.get('extractor_key', 'video').lower()}_{info['id']}"
-                d = _dir_for(vid)
-                caps = _captions(info, ydl, language)
-        except ToolError:
-            raise
-        except Exception as e:
-            raise _classify(e) from e
+        step("downloading")
+        # Read the post and download the video in ONE session: Instagram's video links are signed for the
+        # session that asked for them, and a second session can get "HTTP Error 403: Forbidden".
+        info = caps = None
+        last = None
+        for attempt, fmt in enumerate(("b[ext=mp4]/bv*+ba/b", "bv*+ba/b")):
+            opts = _ydl_opts(outtmpl=str(HOME / "%(extractor_key)s_%(id)s" / "video.%(ext)s"), format=fmt,
+                             merge_output_format="mp4", noplaylist=True, playlist_items="1", retries=3,
+                             fragment_retries=3)
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(url, download=True)
+                    if info.get("_type") == "playlist" and info.get("entries"):
+                        info = next(e for e in info["entries"] if e)
+                    caps = _captions(info, ydl, language)
+                break
+            except Exception as e:
+                last = e
+                if "403" not in str(e) or attempt:
+                    raise _classify(e) from e
+                step("Instagram refused the video link; retrying with fresh links")
+                time.sleep(3)
+        vid = f"{info.get('extractor_key', 'video')}_{info['id']}"
+        d = _dir_for(vid)
         video = next(d.glob("video.*"), None)
         if video is None:
-            step("downloading")
-            try:
-                opts = _ydl_opts(outtmpl=str(d / "video.%(ext)s"), format="b[ext=mp4]/bv*+ba/b",
-                                 merge_output_format="mp4")
-                with yt_dlp.YoutubeDL(opts) as ydl:
-                    ydl.process_ie_result(info, download=True)
-            except Exception as e:
-                raise _classify(e) from e
-            video = next(d.glob("video.*"))
+            raise _classify(last or Exception("The video file wasn't saved."))
         info_small = {k: info.get(k) for k in ("title", "uploader", "uploader_id", "channel", "upload_date",
                                                "view_count", "like_count", "duration", "description",
                                                "webpage_url", "extractor_key", "language")}
